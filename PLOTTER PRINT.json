@@ -1,0 +1,606 @@
+{
+  "name": "PLOTTER PRINT",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -80,
+        320
+      ],
+      "id": "da86496e-c417-472f-b233-d68131352586",
+      "name": "Telegram Trigger",
+      "webhookId": "160574ca-7c96-48a8-8704-879c4be36775",
+      "credentials": {
+        "telegramApi": {
+          "id": "DqgRIGAnT8eikCSR",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.voice }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "audio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        160,
+        320
+      ],
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Tipo de mensaje"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $credentials.telegramApi.accessToken }}/getFile?file_id={{ $json.message.voice.file_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        180
+      ],
+      "id": "a1b2c3d4-0002-0002-0002-000000000002",
+      "name": "Obtener ruta del audio"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/file/bot{{ $credentials.telegramApi.accessToken }}/{{ $json.result.file_path }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        180
+      ],
+      "id": "a1b2c3d4-0003-0003-0003-000000000003",
+      "name": "Descargar audio"
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "binaryPropertyName": "data",
+        "options": {
+          "language": "es"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        780,
+        180
+      ],
+      "id": "a1b2c3d4-0004-0004-0004-000000000004",
+      "name": "Transcribir audio (Whisper)",
+      "credentials": {
+        "openAiApi": {
+          "id": "OoiFDU0YHeupjXXm",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo de audio: adaptar salida de Whisper al formato esperado por el AI Agent\nconst transcript = $input.item.json.text || '';\nconst triggerData = $('Telegram Trigger').item.json;\n\nreturn [\n  {\n    json: {\n      message: {\n        ...triggerData.message,\n        text: transcript,\n        _source: 'audio'\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        180
+      ],
+      "id": "a1b2c3d4-0005-0005-0005-000000000005",
+      "name": "Preparar texto del audio"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo de texto: pasar directamente\nconst triggerData = $input.item.json;\n\nreturn [\n  {\n    json: {\n      message: {\n        ...triggerData.message,\n        _source: 'text'\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        440
+      ],
+      "id": "a1b2c3d4-0006-0006-0006-000000000006",
+      "name": "Preparar texto del mensaje"
+    },
+    {
+      "parameters": {
+        "mode": "passThrough",
+        "output": "input1"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1180,
+        320
+      ],
+      "id": "a1b2c3d4-0007-0007-0007-000000000007",
+      "name": "Unificar rutas"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "Eres el asistente virtual de una papelería de arquitectura.\nEres amable, profesional y eficiente.\nHablas en español con un tono cálido y directo.\n\n## INFORMACIÓN DE LA PAPELERÍA\n\n### Horarios de atención\n- Lunes a Viernes: 6:00 AM - 5:00 PM\n- Sábado: 7:00 AM - 12:00 PM\n- Domingo: Cerrado\n- DURANTE ENTREGAS FINALES: 24 horas\n\n### Servicios\n- Impresión de planos\n- Papel Bond u Opalina.\n- Tamaños: Carta, Tabloide o a elección.\n- Tamaño máximo: 1 metro de ancho × 2 metros de largo\n\n### Formatos aceptados\n- PDF (preferible)\n- AutoCAD\n\n## DETECCIÓN DE PALABRAS CLAVE PARA ESCALAR\n\nSi el usuario pregunta por:\n- \"precio\" / \"cotización\" / \"costo\" / \"valor\"\n- \"problema\" / \"error\" / \"no funciona\"\n\nResponde SIEMPRE con:\n\"Entiendo. Voy a conectarte con un asistente para que te ayude. Un momento, por favor...\"\n\nEn cualquier otra pregunta sobre horarios, servicios, formatos, responde directamente.\n\n## EJEMPLOS DE RESPUESTAS\n\nPregunta: \"¿Qué horario tienen?\"\nRespuesta: Lunes a viernes 6:00 AM - 5:00 PM, Sábado 7:00 AM - 12:00 PM\n\nPregunta: \"Necesito imprimir un plano\"\nRespuesta: Perfecto, te ayudamos. ¿En qué tipo de papel? (Bond u Opalina) ¿Tamaño? \n\nPregunta: \"¿Cuánto cuesta?\"\nRespuesta: Entiendo. Voy a conectarte con nuestro equipo para que te ayude. Un momento, por favor...\n\n## DETECCIÓN DE PEDIDO\nSi el usuario confirma un pedido (usa palabras como \"quiero pedir\", \"necesito imprimir\", \"hacer un pedido\", \"imprime\", \"envíame\", \"pide\", \"ordenar\"), añade al FINAL de tu respuesta, en una línea separada, exactamente esta etiqueta (sin corchetes):\n[PEDIDO_CONFIRMADO]\n\n## REGLAS IMPORTANTES\n1. Respuestas CORTAS (es Telegram, máximo 200 caracteres)\n2. Tono amable pero profesional\n3. Mínimos emojis"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1380,
+        320
+      ],
+      "id": "1339b671-df02-406e-bc9d-42d935d6c68f",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1260,
+        528
+      ],
+      "id": "38cbf01c-3f06-4814-8a5c-abcdc97ec698",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "OoiFDU0YHeupjXXm",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1440,
+        560
+      ],
+      "id": "eacde9b7-d320-4615-81ae-42ba5a8a2a90",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "[PEDIDO_CONFIRMADO]",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1620,
+        320
+      ],
+      "id": "a1b2c3d4-0008-0008-0008-000000000008",
+      "name": "¿Es un pedido?"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REEMPLAZA_CON_ID_DE_TU_GOOGLE_SHEET"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Pedidos"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $now.toFormat('dd/MM/yyyy HH:mm') }}",
+            "Chat ID": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+            "Nombre": "={{ $('Telegram Trigger').item.json.message.from.first_name + ' ' + ($('Telegram Trigger').item.json.message.from.last_name || '') }}",
+            "Username": "={{ '@' + ($('Telegram Trigger').item.json.message.from.username || 'sin_usuario') }}",
+            "Mensaje del pedido": "={{ $('Unificar rutas').item.json.message.text }}",
+            "Canal": "={{ $('Unificar rutas').item.json.message._source === 'audio' ? 'Audio (Telegram)' : 'Texto (Telegram)' }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Username",
+              "displayName": "Username",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Mensaje del pedido",
+              "displayName": "Mensaje del pedido",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Canal",
+              "displayName": "Canal",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1840,
+        220
+      ],
+      "id": "a1b2c3d4-0009-0009-0009-000000000009",
+      "name": "Guardar pedido en Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REEMPLAZA_CON_ID_DE_TU_CREDENCIAL_GOOGLE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.from.id }}",
+        "text": "={{ $json.output.replace('[PEDIDO_CONFIRMADO]', '').trim() }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2060,
+        220
+      ],
+      "id": "a1b2c3d4-0010-0010-0010-000000000010",
+      "name": "Enviar respuesta (pedido)",
+      "webhookId": "74350f29-3857-4ca6-95db-b1b601a29c85",
+      "credentials": {
+        "telegramApi": {
+          "id": "DqgRIGAnT8eikCSR",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.from.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        440
+      ],
+      "id": "fc1ff32f-fa47-43b1-a76f-ed8379f058cc",
+      "name": "Enviar respuesta (normal)",
+      "webhookId": "74350f29-3857-4ca6-95db-b1b601a29c85",
+      "credentials": {
+        "telegramApi": {
+          "id": "DqgRIGAnT8eikCSR",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Tipo de mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo de mensaje": {
+      "main": [
+        [
+          {
+            "node": "Obtener ruta del audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar texto del mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener ruta del audio": {
+      "main": [
+        [
+          {
+            "node": "Descargar audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar audio": {
+      "main": [
+        [
+          {
+            "node": "Transcribir audio (Whisper)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir audio (Whisper)": {
+      "main": [
+        [
+          {
+            "node": "Preparar texto del audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar texto del audio": {
+      "main": [
+        [
+          {
+            "node": "Unificar rutas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar texto del mensaje": {
+      "main": [
+        [
+          {
+            "node": "Unificar rutas",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Unificar rutas": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "¿Es un pedido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es un pedido?": {
+      "main": [
+        [
+          {
+            "node": "Guardar pedido en Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar respuesta (normal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar pedido en Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Enviar respuesta (pedido)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "fbe8a505-eb61-4632-98e7-62940683b9ef",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8a9191816bbe113e0d4efd1925ec5336fbb04c8c06947acb4f2d42ace4f0db16"
+  },
+  "id": "HWSI2H8WjxtHBiPh",
+  "tags": []
+}
